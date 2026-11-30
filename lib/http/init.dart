@@ -111,30 +111,26 @@ class Request {
   get(url, {data, cacheOptions, options, cancelToken, extra}) async {
     // extra pc ok , mob error
     Response response;
-    Options options;
-    String ua = 'mob';
-    ResponseType resType = ResponseType.json;
-    if (extra != null) {
-      ua = extra!['ua'] ?? 'mob';
-      resType = extra!['resType'] ?? ResponseType.json;
-    }
-    // headerUa(pc) ResponseType.json;
-    if (cacheOptions != null) {
-      cacheOptions.headers = {'user-agent': headerUa(ua)};
-      options = cacheOptions;
-    } else {
-      options = Options();
-      options.headers = {'user-agent': headerUa(ua)};
-      options.responseType = resType;
-    }
-    if (extra != null && extra['silentError'] == true) {
-      options.extra = {'silentError': true};
+    String ua = extra?['ua'] ?? 'mob';
+    ResponseType resType =
+        extra?['resType'] ?? options?.responseType ?? ResponseType.json;
+    Options requestOptions = cacheOptions ?? options ?? Options();
+    requestOptions.headers = {
+      ...?requestOptions.headers,
+      'user-agent': headerUa(ua),
+    };
+    requestOptions.responseType = resType;
+    if (extra?['silentError'] == true) {
+      requestOptions.extra = {
+        ...?requestOptions.extra,
+        'silentError': true,
+      };
     }
     try {
       response = await dio.get(
         url,
         queryParameters: data,
-        options: options,
+        options: requestOptions,
         cancelToken: cancelToken,
       );
       return response;
@@ -150,18 +146,25 @@ class Request {
   post(url, {data, options, cancelToken, extra}) async {
     logDebug('post-data: $data');
     Response response;
+    Options requestOptions = options ?? Options();
+    if (extra?['silentError'] == true) {
+      requestOptions.extra = {
+        ...?requestOptions.extra,
+        'silentError': true,
+      };
+    }
     try {
       response = await dio.post(
         url,
         data: data,
-        options: options,
+        options: requestOptions,
         cancelToken: cancelToken,
       );
       logDebug('post success---------${response.data}');
       return response;
     } on DioException catch (e) {
       logDebug('post error---------$e');
-      return Future.error(ApiInterceptor.dioError(e));
+      return Future.error(await ApiInterceptor.dioError(e));
     }
   }
 
@@ -181,7 +184,7 @@ class Request {
       return response.data;
     } on DioException catch (e) {
       logDebug('downloadFile error---------$e');
-      return Future.error(ApiInterceptor.dioError(e));
+      return Future.error(await ApiInterceptor.dioError(e));
     }
   }
 

@@ -242,6 +242,29 @@ void main() {
     );
   });
 
+  test('POST failures expose the resolved error message and honor silent errors',
+      () async {
+    await expectLater(
+      Request().post('/missing', extra: {'silentError': true}),
+      throwsA(
+          isA<String>().having((value) => value, 'message', '服务器异常，请稍后重试！')),
+    );
+    expect(adapter.requests.last.extra['silentError'], isTrue);
+  });
+
+  test('GET keeps caller options while applying the requested UA', () async {
+    final options = Options(
+      headers: {'x-test': 'kept'},
+      responseType: ResponseType.plain,
+    );
+    await Request().get('/recent',
+        data: {'p': 1}, options: options, extra: {'silentError': true});
+    final sent = adapter.requests.last;
+    expect(sent.headers['x-test'], 'kept');
+    expect(sent.headers['user-agent'], isNotEmpty);
+    expect(sent.responseType, ResponseType.plain);
+  });
+
   testWidgets(
       'login prompt dismisses on outside tap and keeps the current page',
       (tester) async {

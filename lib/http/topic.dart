@@ -238,10 +238,13 @@ class TopicWebApi {
         if (replyInfoCell != null) {
           final replyInfoSpan = replyInfoCell.querySelector('span');
           if (replyInfoSpan != null) {
-            final replyCountText = replyInfoSpan.text
-                .replaceAll(RegExp(r"\s+"), "")
-                .split('条回复')[0];
-            detailModel.replyCount = int.tryParse(replyCountText) ?? 0;
+            // The site renders "178 replies" for English readers.
+            final replyCountMatch = RegExp(r'([\d,]+)\s*(?:条回复|repl(?:y|ies))')
+                .firstMatch(replyInfoSpan.text);
+            detailModel.replyCount = replyCountMatch == null
+                ? 0
+                : int.tryParse(replyCountMatch.group(1)!.replaceAll(',', '')) ??
+                    0;
           }
 
           int? extractTotalPage(dom.Element? scope) {
@@ -266,14 +269,8 @@ class TopicWebApi {
             return maxPage;
           }
 
-          int? totalPageFromPagination = extractTotalPage(replyInfoCell);
-
-          if (totalPageFromPagination == null) {
-            final pageNodes = replyInfoCell.querySelectorAll('div.fr.fade');
-            if (pageNodes.isNotEmpty) {
-              totalPageFromPagination = extractTotalPage(pageNodes.last);
-            }
-          }
+          // Pagination sits in its own cell next to the reply count.
+          final int? totalPageFromPagination = extractTotalPage(replyBoxDom);
 
           if (totalPageFromPagination != null) {
             detailModel.totalPage = totalPageFromPagination;
@@ -286,26 +283,29 @@ class TopicWebApi {
 
         /// 回复楼层
         /// first td user avatar
-        /// third td main content
+        /// last td main content
         List<dom.Element> rootNode =
             replyBoxDom.querySelectorAll('div[id^="r_"].cell');
         var replyTrQuery = 'table > tbody > tr';
         for (var aNode in rootNode) {
           ReplyItem replyItem = ReplyItem();
           final dom.Element replyItemEl = aNode.querySelector(replyTrQuery)!;
-          final dom.Element mainContentEl =
-              replyItemEl.querySelector('td:nth-child(5)')!;
+          final cells = replyItemEl.children
+              .where((element) => element.localName == 'td')
+              .toList();
+          final dom.Element mainContentEl = cells.last;
 
           /// 用户资料
-          replyItem.avatar = Uri.encodeFull(replyItemEl
-              .querySelector('td:nth-child(1) > img')!
-              .attributes["src"]!);
+          final avatarImg = replyItemEl.querySelector('img.avatar') ??
+              cells.first.querySelector('img');
+          replyItem.avatar = Uri.encodeFull(avatarImg?.attributes["src"] ?? '');
           replyItem.userName = mainContentEl.querySelector('strong > a')!.text;
-          var badgeElement =
-              mainContentEl.querySelector('div.badges > div.badge');
-          String? status = badgeElement?.text;
-          replyItem.isMod = status == 'MOD';
-          replyItem.isOwner = status == 'OP';
+          final badges = mainContentEl
+              .querySelectorAll('div.badges > div.badge')
+              .map((element) => element.text.trim())
+              .toSet();
+          replyItem.isMod = badges.contains('MOD');
+          replyItem.isOwner = badges.contains('OP');
 
           /// 回复时间
           replyItem.lastReplyTime = mainContentEl
@@ -324,18 +324,27 @@ class TopicWebApi {
           }
 
           /// 感谢数 和 状态
-          var smallFade =
-              mainContentEl.querySelector("span[class='small fade']");
+          // The thanks count moved to a span with extra classes and a heart icon;
+          // keep the exact-class lookup for the old markup.
+          final dom.Element? smallFade =
+              mainContentEl.querySelector("span[class='small fade']") ??
+                  mainContentEl.querySelector('span.small.fade img')?.parent;
           if (smallFade != null) {
-            replyItem.favorites = int.parse(smallFade.text.split(" ")[1]);
-            if (mainContentEl.querySelector("div.fr > div.thanked") != null) {
-              replyItem.favoritesStatus = true;
-            }
+            final favoriteMatch = RegExp(r'\d+').firstMatch(smallFade.text);
+            replyItem.favorites =
+                favoriteMatch == null ? 0 : int.parse(favoriteMatch.group(0)!);
+          }
+          // The site marks an already thanked reply by adding `.thanked` to its
+          // `#thank_area_<id>` container.
+          if (mainContentEl.querySelector('div.thanked') != null) {
+            replyItem.favoritesStatus = true;
           }
 
-          /// 楼层
+          /// 楼层：新版在 span.no，旧版在 div.fr > span
+          final floorElement = mainContentEl.querySelector('div.fr > span') ??
+              mainContentEl.querySelector('span.no');
           replyItem.floorNumber =
-              int.parse(mainContentEl.querySelector('div.fr > span')!.text);
+              int.tryParse(floorElement?.text.trim() ?? '') ?? 0;
 
           /// 评论内容
           var contentDom = mainContentEl.querySelector('div.reply_content')!;

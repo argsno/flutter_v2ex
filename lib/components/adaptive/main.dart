@@ -15,7 +15,7 @@ class CAdaptiveLayout extends StatefulWidget {
 }
 
 class _CAdaptiveLayoutState extends State<CAdaptiveLayout>
-    with TickerProviderStateMixin, ChangeNotifier {
+    with TickerProviderStateMixin {
   ValueNotifier<bool?> showGridView = ValueNotifier<bool?>(false);
 
   // The index of the navigation screen. Only impacts body/secondaryBody
@@ -70,6 +70,17 @@ class _CAdaptiveLayoutState extends State<CAdaptiveLayout>
       vsync: this,
     )..forward();
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _homeIconSlideController.dispose();
+    _inboxIconSlideController.dispose();
+    _articleIconSlideController.dispose();
+    _chatIconSlideController.dispose();
+    _videoIconSlideController.dispose();
+    showGridView.dispose();
+    super.dispose();
   }
 
   onDestinationSelected(int index) {

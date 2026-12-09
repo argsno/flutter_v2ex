@@ -6,6 +6,12 @@
 - 改解析逻辑时，把真实页面的关键结构裁剪成最小 HTML fixture，用 `test/topic_detail_parse_test.dart` 的方式跑真实的 `TopicWebApi`，不要只依赖手写示例或既有测试。
 - 同一字段按「新结构优先、旧结构兜底」处理：站点会按语言和登录状态返回不同文案（如 `178 replies` / `178 条回复`），旧页面结构也可能仍然存在。
 - 登录态与匿名页面的回复结构相同，额外的状态标记：收藏链接 `/favorite/topic/<id>` 或 `/unfavorite/topic/<id>`，收藏数在 `div.inner` 的 `span` 里；主题已感谢是 `#topic_thank` 内的 `span.topic_thanked`，回复已感谢是 `#thank_area_<id>` 容器加上 `thanked` 类。
+- 回复总数只走 `TopicWebApi.parseReplyCount`：它扫 `#Replies` 的标题文本（跳过 `div.cell[id^=r_]` 里的回复正文），正则同时匹配 `条回复` 与 `replies`/`reply`。别再从第一个 `div.cell > span` 里取数，那里可能只有页码。
+
+## 上游与 PR
+
+- 仓库是 `guozhigq/flutter_v2ex` 的 fork，配置了 `upstream` remote。合并上游后冲突集中在 `lib/http/topic.dart`，按「新结构优先、旧结构兜底」取舍，别整段丢弃自己一方的语言适配或选择器兜底。
+- 在这个 fork 里 `gh pr create` 默认指向 upstream 父仓库，会报 `No commits between main and ...`。必须写 `gh pr create --repo argsno/flutter_v2ex --base main --head argsno:<branch>`。
 
 ## 本地跑 App 验证登录态
 
